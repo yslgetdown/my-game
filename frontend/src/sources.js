@@ -81,8 +81,8 @@ export const SOURCES = {
     label: 'Kleinanzeigen',
     client: kaClient,
     table: 'listings_latest', // вьюха из sql/1_kleinanzeigen_view.sql
-    listColumns: 'id,title,views_count,publication_date,price_cents,price_text',
-    features: { categories: false, likes: false, images: false, description: false, seller: false },
+    listColumns: 'id,title,image_url,views_count,publication_date,price_cents,price_text',
+    features: { categories: false, likes: false, images: true, description: true, seller: true },
     categoryTree: [],
     sortOptions: [
       { value: 'parsing_date:desc', label: 'Сначала новые' },
