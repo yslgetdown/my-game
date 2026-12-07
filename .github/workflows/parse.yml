@@ -1,0 +1,76 @@
+name: Parse Marktplaats
+on:
+  schedule:
+    - cron: '0 */3 * * *'
+  workflow_dispatch:
+    inputs:
+      pages: { description: 'Стр', required: false, default: '3' }
+      links: { description: 'Ссылки', required: false, default: '' }
+concurrency: { group: parse-marktplaats, cancel-in-progress: false }
+jobs:
+  # Бот работает только пока идут парсеры; выключается, когда они закончили (см. job stop-bot)
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11', cache: 'pip' }
+      - run: pip install -r requirements.txt
+      - name: Run Bot (until parsing finishes)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          GH_WORKFLOW: parse.yml
+        run: python -u bot/bot.py
+
+  run-parser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      matrix:
+        chunk: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11', cache: 'pip' }
+      - name: Set up DNS
+        run: |
+          sudo sh -c 'echo "nameserver 8.8.8.8" > /etc/resolv.conf'
+          sudo sh -c 'echo "nameserver 8.8.4.4" >> /etc/resolv.conf'
+      - run: pip install -r requirements.txt
+      - run: playwright install --with-deps chromium
+      - name: Run parser
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          INPUT_PAGES: ${{ inputs.pages || '3' }}
+          INPUT_LINKS: ${{ inputs.links || '' }}
+          INPUT_CHUNK: ${{ matrix.chunk }}
+          TOTAL_CHUNKS: 3
+        run: python -u parser/main.py
+
+  # Сигнал боту «парсинг закончен»: пишем номер запуска в bot_state (id=2). Выполняется всегда, даже если парсер упал.
+  stop-bot:
+    needs: [run-parser]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tell bot to stop
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          curl -sS -f -X POST "$SUPABASE_URL/rest/v1/bot_state?on_conflict=id" \
+            -H "apikey: $SUPABASE_SERVICE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_KEY" \
+            -H "Content-Type: application/json" \
+            -H "Prefer: resolution=merge-duplicates,return=minimal" \
+            -d "{\"id\": 2, \"last_update_id\": $RUN_ID}"
