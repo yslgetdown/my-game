@@ -4,6 +4,7 @@ import { Eye, Heart, Euro, Calendar, ArrowLeft, Download, ExternalLink, Image as
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
 import { getSource, DEFAULT_SOURCE } from './sources';
+import { useFavoriteIds, favKey } from './hooks/useFavorites';
 
 export default function ListingDetail() {
   const { id, source: sourceParam } = useParams();
@@ -13,6 +14,7 @@ export default function ListingDetail() {
   const [snapshots, setSnapshots] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeImg, setActiveImg] = useState(0);
+  const { favoriteIds, toggleFavorite } = useFavoriteIds();
 
   useEffect(() => {
     let cancelled = false;
@@ -116,6 +118,22 @@ export default function ListingDetail() {
           <div className="flex flex-col gap-4">
             <span className="self-start text-xs px-2 py-1 rounded-md bg-[#141414] border border-[#333] text-gray-400">{source.label}</span>
             <h1 className="text-2xl font-bold text-white">{listing.title}</h1>
+            {(() => {
+              const isFav = favoriteIds.has(favKey(source.id, String(listing.id)));
+              return (
+                <button
+                  onClick={() => toggleFavorite(source.id, listing.id, isFav, listing.price_cents)}
+                  className={`self-start flex items-center gap-2 px-4 py-2 rounded-lg border transition ${
+                    isFav
+                      ? 'bg-amber-500/15 border-amber-500/50 text-amber-400 hover:bg-amber-500/25'
+                      : 'bg-[#141414] border-[#333] text-gray-300 hover:border-amber-500/50 hover:text-amber-400'
+                  }`}
+                >
+                  <span className="text-lg leading-none">{isFav ? '★' : '☆'}</span>
+                  {isFav ? 'В избранном' : 'Добавить в избранное'}
+                </button>
+              );
+            })()}
             <div className="flex items-center gap-4 text-lg font-semibold text-blue-400">
               <span><Euro size={20} className="inline mr-1 mb-1"/>{priceLabel}</span>
             </div>
